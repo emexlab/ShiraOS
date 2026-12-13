@@ -1,8 +1,14 @@
 version=2024.08.06
-needs="glibc"
+needs="vim"
 
 fetch() {
-    [ -f "$SRC/xxd/src/xxd.c" ]
+    if [ ! -f "$SRC/xxd/src/xxd.c" ]; then
+        if [ ! -f "$SRC/vim/src/xxd/xxd.c" ]; then
+            clone "$SRC/vim" "v9.1.1000" https://github.com/vim/vim.git
+        fi
+        mkdir -p "$SRC/xxd/src"
+        cp "$SRC/vim/src/xxd/xxd.c" "$SRC/xxd/src/xxd.c"
+    fi
 }
 
 build() {

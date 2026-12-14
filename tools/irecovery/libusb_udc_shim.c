@@ -33,6 +33,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include <libusb.h>
+#include <time.h>
 
 #ifdef __linux__
 #include <dlfcn.h>
@@ -41,6 +42,7 @@
 
 #define SHIM_MAGIC          0x454D455855444330ULL
 #define SHIM_CFG_MAGIC      0x454D455843464730ULL
+#define SHIM_BULK_IN_RETRY  1
 
 #ifdef __APPLE__
 #define DYLD_INTERPOSE(_replacement, _replacee) \
@@ -159,13 +161,14 @@ static void resolve_real_usb(void)
 #endif
 
 enum {
-    UDC_WIRE_ATTACH    = 1,
-    UDC_WIRE_DETACH    = 2,
-    UDC_WIRE_BUS_RESET = 3,
-    UDC_WIRE_SETUP     = 4,
-    UDC_WIRE_BULK_OUT  = 5,
-    UDC_WIRE_BULK_IN   = 6,
-    UDC_WIRE_COMPLETE  = 7,
+    UDC_WIRE_ATTACH     = 1,
+    UDC_WIRE_DETACH     = 2,
+    UDC_WIRE_BUS_RESET  = 3,
+    UDC_WIRE_SETUP      = 4,
+    UDC_WIRE_BULK_OUT   = 5,
+    UDC_WIRE_BULK_IN    = 6,
+    UDC_WIRE_COMPLETE   = 7,
+    UDC_WIRE_CANCEL     = 8,
 };
 enum {
     UDC_WIRE_STAT_ACK   = 0,
@@ -205,6 +208,14 @@ static struct {
     .dev = { .magic = SHIM_MAGIC, .refcnt = 1 },
     .handle = { .magic = SHIM_MAGIC, .refcnt = 1 },
 };
+
+static uint64_t shim_now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)ts.tv_nsec / 1000000ULL;
+}
+
 static inline bool is_shim_dev(const void *p)
 {
     return p == (const void *)&g_udc.dev;
@@ -440,7 +451,7 @@ static int shim_rpc_locked(uint32_t type,
         }
         if(resp.status == UDC_WIRE_STAT_NAK)
         {
-            return LIBUSB_ERROR_TIMEOUT;
+            return type == UDC_WIRE_BULK_IN ? SHIM_BULK_IN_RETRY : LIBUSB_ERROR_TIMEOUT;
         }
         return LIBUSB_SUCCESS;
     }
@@ -1038,7 +1049,23 @@ static int my_libusb_bulk_transfer(libusb_device_handle *dev_handle,
     uint32_t got = 0;
     if(endpoint & 0x80)
     {
-        rc = shim_rpc_locked(UDC_WIRE_BULK_IN, endpoint, NULL, 0, data, (uint32_t)length, &got, timeout);
+        uint64_t deadline = shim_now_ms() + (timeout ? timeout : 5000);
+        for(;;)
+        {
+            uint64_t now = shim_now_ms();
+            if(now >= deadline)
+            {
+                rc = LIBUSB_ERROR_TIMEOUT;
+                break;
+            }
+            unsigned int remaining = (unsigned int)(deadline - now);
+            rc = shim_rpc_locked(UDC_WIRE_BULK_IN, endpoint, NULL, 0, data, (uint32_t)length, &got, remaining);
+            if(rc != SHIM_BULK_IN_RETRY)
+            {
+                break;
+            }
+            usleep(1000);
+        }
     }
     else
     {

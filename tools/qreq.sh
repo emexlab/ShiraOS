@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -e
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT="$HERE/../"
+
+# fixing up path env
+export PATH=$ROOT/Build/irecovery/bin:$ROOT/eBoot/Build/tools:$PATH
+
+retry()
+{
+    attempts=0
+
+    until irecovery "$@"; do
+        if ! kill -0 "$VM_PID" 2>/dev/null; then
+            echo "qreq: VM terminated unexpectedly" >&2
+            exit 1
+        fi
+
+        attempts=$((attempts + 1))
+
+        if [ "$attempts" -ge 120 ]; then
+            echo "qreq: device timeout" >&2
+            exit 1
+        fi
+
+        sleep 1
+    done
+}
+
+log()
+{
+    printf '\033[1;94m=> %s\033[0m\n' "$*"
+}
+
+# we need ECID and NONC
+INFO="$(retry -q)"
+
+ECID="$(awk -F': *' '/^ECID:/ {print $2}' <<< "$INFO" | tr -d '\r')"
+NONCE="$(awk -F': *' '/^NONCE?:/ {print $2}' <<< "$INFO" | tr -d '\r')"
+
+if [[ -z "$ECID" || -z "$NONCE" || "$NONCE" == "N/A" ]]; then
+    echo "Error: Could not read ECID or NONC from device" >&2
+    exit 1
+fi
+
+log "ECID: $ECID"
+log "NONCE: $NONCE"
+
+# need some writing space
+mkdir -p "$ROOT/tmp"
+
+# need to make a new manifest
+img4 --ecid $ECID --nonce $NONCE manifest "$HOME/.emexlabs/img4" "$ROOT/tmp/recovery.im4m" "$ROOT/eBoot/Build/im4p/ebss.im4p" "$ROOT/eBoot/Build/im4p/ebec.im4p"
+log "created IM4P at '$ROOT/tmp/recovery.im4m'"
+
+# now using the manifest we make amazing new IMG4's
+img4 --ecid $ECID --nonce $NONCE stitch "$HOME/.emexlabs/img4" "$ROOT/eBoot/Build/im4p/ebss.im4p" "$ROOT/tmp/recovery.im4m" "$ROOT/tmp/ebss.img4"
+log "created EBSS at '$ROOT/tmp/ebss.img4'"
+img4 --ecid $ECID --nonce $NONCE stitch "$HOME/.emexlabs/img4" "$ROOT/eBoot/Build/im4p/ebec.im4p" "$ROOT/tmp/recovery.im4m" "$ROOT/tmp/ebec.img4"
+log "created EBEC at '$ROOT/tmp/ebec.img4'"
+
+# booting into recovery environment
+log "SecureROM Device:"
+retry -q
+log "booting into eBSS"
+retry -f "$ROOT/tmp/ebss.img4"
+retry -q
+log "booting into eBEC"
+retry -f "$ROOT/tmp/ebec.img4"
+retry -q
+
+# cleaning up
+rm -rf "$ROOT/tmp"

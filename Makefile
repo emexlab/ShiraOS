@@ -41,19 +41,17 @@ all: $(EMEX64VM) eboot
 Build:
 	mkdir -p $@
 
-eboot-tools:
+eboot-configure: $(EMEX64_LLVM)/clang
 	CLICOLOR_FORCE=1 cmake -S $(EBOOT) -B $(EBOOT_BUILD) -G Ninja \
 		-DCMAKE_COLOR_DIAGNOSTICS=ON \
 		-DBUILD_STYLE="$(BUILD_STYLE)" \
 		-DIMG4_KEYS="$(abspath $(IMG4_KEYS))"
-	cmake --build $(EBOOT_BUILD) --target host_tools ecid
 
-eboot:
-	CLICOLOR_FORCE=1 cmake -S $(EBOOT) -B $(EBOOT_BUILD) -G Ninja \
-		-DCMAKE_COLOR_DIAGNOSTICS=ON \
-		-DBUILD_STYLE="$(BUILD_STYLE)" \
-		-DIMG4_KEYS="$(abspath $(IMG4_KEYS))"
-	cmake --build $(EBOOT_BUILD)
+eboot-tools: eboot-configure
+	cmake --build $(EBOOT_BUILD) --target host_tools generate_ecid
+
+eboot: eboot-configure
+	cmake --build $(EBOOT_BUILD) --target firmware
 
 $(NVRAM_TOOL): tools/nvram/main.c $(EBOOT)/src/nvram.c | Build
 	cc -O2 -Wall -I$(EBOOT)/include -o $@ tools/nvram/main.c $(EBOOT)/src/nvram.c
@@ -75,17 +73,16 @@ verbose: $(NVRAM_TOOL)
 quiet: $(NVRAM_TOOL)
 	$(NVRAM_TOOL) -f "$(NVRAM)" -d boot-args
 
-Build/Shira_1.0.0_*_Restore.epsw:
-	linux/build.sh
-
 Build/irecovery/bin/irecovery:
 	sh tools/irecovery/build.sh
 
-run-verbose: all $(NVRAM_TOOL) $(EDEVICERESTORE_TOOL) Build/Shira_1.0.0_*_Restore.epsw
+run-verbose: all $(NVRAM_TOOL) $(EDEVICERESTORE_TOOL) | Build/irecovery/bin/irecovery
+	./linux/build.sh
 	$(NVRAM_TOOL) -f "$(NVRAM)" boot-args=-v
 	./boot.sh local
 
-run: all $(NVRAM_TOOL) $(EDEVICERESTORE_TOOL) Build/Shira_1.0.0_*_Restore.epsw
+run: all $(NVRAM_TOOL) $(EDEVICERESTORE_TOOL) | Build/irecovery/bin/irecovery
+	./linux/build.sh
 	$(NVRAM_TOOL) -f "$(NVRAM)" boot-args=
 	./boot.sh local
 

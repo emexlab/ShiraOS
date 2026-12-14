@@ -106,6 +106,7 @@ typedef struct {
 } edr_device_map_t;
 
 static const edr_device_map_t edr_devices[] = {
+    /* same chip, but one is running, the corrected SecureROM */
     { 0x2500, 0x02, "EmexGeneric1,1" },
     { 0x09c4, 0x02, "EmexGeneric1,1" },
 };
@@ -126,10 +127,125 @@ static const char *edr_identify_device(const struct irecv_device_info *info,
     return "Unknown";
 }
 
+static int edr_shell_received(irecv_client_t client,
+                              const irecv_event_t *event)
+{
+    (void)client;   /* too lazy to just enable C23 >.< */
+    if(event->type == IRECV_RECEIVED &&
+       event->data != NULL && event->size > 0)
+    {
+        fwrite(event->data, 1, (size_t)event->size, stdout);
+        fflush(stdout);
+    }
+    return 0;
+}
+
+static int edr_recovery_shell(irecv_client_t client)
+{
+    if(irecv_event_subscribe(client,
+                            IRECV_RECEIVED,
+                            edr_shell_received,
+                            NULL) != IRECV_E_SUCCESS)
+    {
+        return -1;
+    }
+
+    edr_log(EDR_LOG_INFO, "Entering recovery shell");
+    edr_log(EDR_LOG_INFO, "Type /continue to continue restore");
+    edr_log(EDR_LOG_INFO, "Type /abort to cancel restore");
+
+    char command[257];
+    int result = -1;
+
+    for(;;)
+    {
+        irecv_error_t err = irecv_receive(client);
+        if(err != IRECV_E_SUCCESS)
+        {
+            break;
+        }
+
+        printf("> ");
+        fflush(stdout);
+
+        if(!fgets(command, sizeof(command), stdin))
+        {
+            break;
+        }
+
+        char *newline = strchr(command, '\n');
+
+        if(!newline)
+        {
+            int c;
+            while((c = getchar()) != '\n' && c != EOF)
+            {
+            }
+
+            printf("command too long or incomplete\n");
+            continue;
+        }
+
+        *newline = '\0';
+
+        size_t len = strlen(command);
+        if(len > 0 && command[len - 1] == '\r')
+        {
+            command[len - 1] = '\0';
+        }
+
+        if(command[0] == '\0')
+        {
+            continue;
+        }
+
+        if(strcmp(command, "/continue") == 0)
+        {
+            result = 0;
+            break;
+        }
+
+        if(strcmp(command, "/abort") == 0)
+        {
+            break;
+        }
+
+        if(strncmp(command, "getenv ", 7) == 0)
+        {
+            char *value = NULL;
+            err = irecv_getenv(client, command + 7, &value);
+            if(err == IRECV_E_SUCCESS && value != NULL)
+            {
+                printf("%s\n", value);
+            }
+            free(value);
+        }
+        else
+        {
+            err = irecv_send_command(client, command);
+        }
+
+        if(err != IRECV_E_SUCCESS)
+        {
+            fprintf(stderr, "%s\n", irecv_strerror(err));
+
+            if(err == IRECV_E_NO_DEVICE)
+            {
+                break;
+            }
+        }
+    }
+
+    irecv_event_unsubscribe(client, IRECV_RECEIVED);
+    printf("\n");
+
+    return result;
+}
+
 int main(int argc, char *argv[])
 {
     bool save_shsh = false, latest = false, automatic = false;
-    bool download_only = false, list = false, no_restore = false;
+    bool download_only = false, list = false, no_restore = false, interactive = false;
     const char *build = NULL, *archive = NULL;
     char downloaded[128];
 
@@ -142,11 +258,12 @@ int main(int argc, char *argv[])
         { "list", no_argument, NULL, 'L' },
         { "no-restore", no_argument, NULL, 'z' },
         { "help", no_argument, NULL, 'h' },
+        { "interactive", no_argument, NULL, 'i' },
         { NULL, 0, NULL, 0 }
     };
 
     int opt;
-    while((opt = getopt_long(argc, argv, "slyb:dLzh", options, NULL)) != -1)
+    while((opt = getopt_long(argc, argv, "slyb:dLzih", options, NULL)) != -1)
     {
         switch(opt)
         {
@@ -171,6 +288,9 @@ int main(int argc, char *argv[])
             case 'z':
                 no_restore = true;
                 break;
+            case 'i':
+                interactive = true;
+                break;
             case 'h':
                 printf("Usage: %s [options] <epsw archive>\n"
                        "  -l, --latest         Select signed firmware (download on demand)\n"
@@ -180,6 +300,7 @@ int main(int argc, char *argv[])
                        "  -L, --list           List published firmware (DFU required)\n"
                        "  -s, --save-shsh      Save SHSH2 blob\n"
                        "  -z, --no-restore     Do not restore and leave in recovery mode\n"
+                       "  -i, --interactive    Enter recovery shell (Ctrl+C to continue restore)\n"
                        "  -h, --help           Show this help\n", argv[0]);
                 return 0;
             default:
@@ -188,9 +309,9 @@ int main(int argc, char *argv[])
     }
 
     if((latest && build) || (automatic && !latest) ||
-       (list && (latest || build || download_only || save_shsh || no_restore)) ||
-       (download_only && (!(latest || build) || no_restore)) ||
-       ((latest || build || list) ? argc != optind : argc-optind != 1))
+       (interactive && no_restore) || (list && (latest || build || download_only || save_shsh || no_restore || interactive)) ||
+       (download_only && (!(latest || build) || no_restore || interactive)) ||
+       ((latest || build || list) ? argc != optind : argc - optind != 1))
     {
         fprintf(stderr, "Invalid options, use --help\n");
         return 1;
@@ -402,6 +523,18 @@ int main(int argc, char *argv[])
         plist_free(manifest);
         zip_close(epsw);
         return 0;
+    }
+
+    if(interactive)
+    {
+        if(edr_recovery_shell(client) != 0)
+        {
+            edr_log(EDR_LOG_WARNING, "Restore cancelled");
+            irecv_send_command(client, "reboot");
+            goto fail_close_device;
+        }
+
+        edr_log(EDR_LOG_INFO, "Continuing restore...");
     }
 
     /**

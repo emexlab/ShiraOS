@@ -51,7 +51,7 @@ log "NONCE: $NONCE"
 mkdir -p "$ROOT/tmp"
 
 # need to make a new manifest
-img4 --ecid $ECID --nonce $NONCE manifest "$HOME/.emexlabs/img4" "$ROOT/tmp/recovery.im4m" "$ROOT/eBoot/Build/im4p/ebss.im4p" "$ROOT/eBoot/Build/im4p/ebec.im4p"
+img4 --ecid $ECID --nonce $NONCE manifest "$HOME/.emexlabs/img4" "$ROOT/tmp/recovery.im4m" "$ROOT/eBoot/Build/im4p/ebss.im4p" "$ROOT/eBoot/Build/im4p/ebec.im4p" "$ROOT/eBoot/Build/im4p/emexlogo.im4p"
 log "created IM4P at '$ROOT/tmp/recovery.im4m'"
 
 # now using the manifest we make amazing new IMG4's
@@ -59,16 +59,15 @@ img4 --ecid $ECID --nonce $NONCE stitch "$HOME/.emexlabs/img4" "$ROOT/eBoot/Buil
 log "created EBSS at '$ROOT/tmp/ebss.img4'"
 img4 --ecid $ECID --nonce $NONCE stitch "$HOME/.emexlabs/img4" "$ROOT/eBoot/Build/im4p/ebec.im4p" "$ROOT/tmp/recovery.im4m" "$ROOT/tmp/ebec.img4"
 log "created EBEC at '$ROOT/tmp/ebec.img4'"
+img4 --ecid $ECID --nonce $NONCE stitch "$HOME/.emexlabs/img4" "$ROOT/eBoot/Build/im4p/emexlogo.im4p" "$ROOT/tmp/recovery.im4m" "$ROOT/tmp/emexlogo.img4"
+log "created LOGO at '$ROOT/tmp/emexlogo.img4'"
 
 # booting into recovery environment
-log "SecureROM Device:"
-retry -q
-log "booting into eBSS"
+log "booting into recovery"
 retry -f "$ROOT/tmp/ebss.img4"
-retry -q
-log "booting into eBEC"
 retry -f "$ROOT/tmp/ebec.img4"
-retry -q
+retry -f "$ROOT/tmp/emexlogo.img4"
+retry -c "setpicture 0"
 
 # cleaning up
 rm -rf "$ROOT/tmp"

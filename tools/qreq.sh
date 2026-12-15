@@ -33,11 +33,21 @@ log()
     printf '\033[1;94m=> %s\033[0m\n' "$*"
 }
 
+# check if it is in recovery already
+INFO="$(retry -q)"
+SRTG="$(awk -F': *' '/^SRTG?:/ {print $2}' <<< "$INFO" | tr -d '\r')"
+
+if [[ "$SRTG" == "N/A" ]]; then
+    log "rebooting device into DFU"
+    retry -c "reboot"
+fi
+
 # we need ECID and NONC
 INFO="$(retry -q)"
 
 ECID="$(awk -F': *' '/^ECID:/ {print $2}' <<< "$INFO" | tr -d '\r')"
 NONCE="$(awk -F': *' '/^NONCE?:/ {print $2}' <<< "$INFO" | tr -d '\r')"
+SRTG="$(awk -F': *' '/^SRTG?:/ {print $2}' <<< "$INFO" | tr -d '\r')"
 
 if [[ -z "$ECID" || -z "$NONCE" || "$NONCE" == "N/A" ]]; then
     echo "Error: Could not read ECID or NONC from device" >&2
@@ -46,6 +56,7 @@ fi
 
 log "ECID: $ECID"
 log "NONCE: $NONCE"
+log "SRTG: $SRTG"
 
 # need some writing space
 mkdir -p "$ROOT/tmp"

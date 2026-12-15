@@ -242,6 +242,61 @@ static int edr_recovery_shell(irecv_client_t client)
     return result;
 }
 
+int edr_boot_securerom_into_recovery(irecv_client_t *client,
+                                     zip_t *epsw,
+                                     plist_t manifest,
+                                     edr_tss_t *tss,
+                                     const struct irecv_device_info **info)
+{
+    irecv_error_t err = edr_upload_epsw_component(*client, epsw, manifest, tss, "eBSS");
+    if(err != IRECV_E_SUCCESS)
+    {
+        edr_log(EDR_LOG_ERROR, "failed sending eBSS to device: %s", irecv_strerror(err));
+        return 1;
+    }
+
+    irecv_close(*client);
+    *info = edr_wait_on_client(client, (*info)->ecid);
+    if(*info == NULL)
+    {
+        edr_log(EDR_LOG_ERROR, "couldn't connect to the device");
+        return 2;
+    }
+
+    err = edr_upload_epsw_component(*client, epsw, manifest, tss, "eBEC");
+    if(err != IRECV_E_SUCCESS)
+    {
+        edr_log(EDR_LOG_ERROR, "failed sending eBEC to device: %s", irecv_strerror(err));
+        return 1;
+    }
+
+    irecv_close(*client);
+    edr_log(EDR_LOG_INFO, "Waiting for device to enter Recovery mode...");
+    *info = edr_wait_on_client(client, (*info)->ecid);
+    if(*info == NULL)
+    {
+        edr_log(EDR_LOG_ERROR, "couldn't connect to the device");
+        return 2;
+    }
+
+    /* checking if device sits in Recovery Mode */
+    int mode = 0;
+    if(irecv_get_mode(*client, &mode) != IRECV_E_SUCCESS)
+    {
+        edr_log(EDR_LOG_ERROR, "couldn't get the mode the device is in");
+        return 1;
+    }
+
+    if(mode < IRECV_K_RECOVERY_MODE_1 ||
+       mode > IRECV_K_RECOVERY_MODE_4)
+    {
+        edr_log(EDR_LOG_ERROR, "your device is not in Recovery mode, please reboot it into DFU mode and try again");
+        return 1;
+    }
+
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     bool save_shsh = false, latest = false, automatic = false;
@@ -342,6 +397,24 @@ int main(int argc, char *argv[])
         goto fail_close_device;
     }
 
+    bool is_recovery = false;
+    if(mode > IRECV_K_RECOVERY_MODE_1 &&
+       mode < IRECV_K_RECOVERY_MODE_4)
+    {
+        /* identification */
+        char chipset[16];
+        const char *product = edr_identify_device(info, chipset, sizeof(chipset));
+
+        /* ladies and gentle man, we got em */
+        edr_log(EDR_LOG_SUCCESS, "Found device in Recovery mode");
+        edr_log(EDR_LOG_INFO, "ECID: %llu", info->ecid);
+        edr_log(EDR_LOG_INFO, "Identified device as %s, %s", chipset, product);
+
+        is_recovery = true;
+
+        goto list;
+    }
+
     if(mode != IRECV_K_DFU_MODE)
     {
         edr_log(EDR_LOG_ERROR, "your device is not in DFU mode, please reboot it into DFU mode");
@@ -357,6 +430,7 @@ int main(int argc, char *argv[])
     edr_log(EDR_LOG_INFO, "ECID: %llu", info->ecid);
     edr_log(EDR_LOG_INFO, "Identified device as %s, %s", chipset, product);
 
+list:
     if(list)
     {
         irecv_close(client);
@@ -378,9 +452,9 @@ int main(int argc, char *argv[])
         }
         archive = downloaded;
         info = edr_wait_on_client(&client, selected_ecid);
-        if(!info || info->ecid != selected_ecid || irecv_get_mode(client, &mode) != IRECV_E_SUCCESS || mode != IRECV_K_DFU_MODE)
+        if(!info || info->ecid != selected_ecid)
         {
-            edr_log(EDR_LOG_ERROR, "Original device is no longer in DFU mode");
+            edr_log(EDR_LOG_ERROR, "Original device is no longer in DFU mode (0x%llx vx 0x%llx)", info->ecid, selected_ecid);
             goto fail_close_device;
         }
     }
@@ -436,54 +510,16 @@ int main(int argc, char *argv[])
         goto fail_close_device;
     }
 
-    /**
-     * SecureROM -> Recovery Mode
-     **/
-    irecv_error_t err = edr_upload_epsw_component(client, epsw, manifest, &tss, "eBSS");
-    if(err != IRECV_E_SUCCESS)
+    int err = 0;
+    if(!is_recovery)
     {
-        edr_log(EDR_LOG_ERROR, "failed sending eBSS to device: %s", irecv_strerror(err));
-        goto fail_close_device;
+        int err = edr_boot_securerom_into_recovery(&client, epsw, manifest, &tss, &info);
+        if(err == 1)
+        {
+            goto fail_close_device;
+        }
+        edr_log(EDR_LOG_SUCCESS, "Found device in Recovery mode");
     }
-
-    irecv_close(client);
-    info = edr_wait_on_client(&client, info->ecid);
-    if(info == NULL)
-    {
-        edr_log(EDR_LOG_ERROR, "couldn't connect to the device");
-        goto fail;
-    }
-
-    err = edr_upload_epsw_component(client, epsw, manifest, &tss, "eBEC");
-    if(err != IRECV_E_SUCCESS)
-    {
-        edr_log(EDR_LOG_ERROR, "failed sending eBEC to device: %s", irecv_strerror(err));
-        goto fail_close_device;
-    }
-
-    irecv_close(client);
-    edr_log(EDR_LOG_INFO, "Waiting for device to enter Recovery mode...");
-    info = edr_wait_on_client(&client, info->ecid);
-    if(info == NULL)
-    {
-        edr_log(EDR_LOG_ERROR, "couldn't connect to the device");
-        goto fail;
-    }
-
-    /* checking if device sits in Recovery Mode */
-    if(irecv_get_mode(client, &mode) != IRECV_E_SUCCESS)
-    {
-        edr_log(EDR_LOG_ERROR, "couldn't get the mode the device is in");
-        goto fail_close_device;
-    }
-
-    if(mode < IRECV_K_RECOVERY_MODE_1 ||
-       mode > IRECV_K_RECOVERY_MODE_4)
-    {
-        edr_log(EDR_LOG_ERROR, "your device is not in Recovery mode, please reboot it into DFU mode and try again");
-        goto fail_close_device;
-    }
-    edr_log(EDR_LOG_SUCCESS, "Found device in Recovery mode");
 
     /* now we gotta need this */
     edr_log(EDR_LOG_INFO, "Recovery Mode Environment:");

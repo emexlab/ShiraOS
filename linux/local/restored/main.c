@@ -53,6 +53,7 @@
 #define UDC                 "/sys/kernel/config/usb_gadget/shira/UDC"
 #define UDC_NAME            "emex64-udc"
 #define INTERFACE_NAME      "Shira Restore"
+#define LLBF_MAX_SIZE       0x100000UL
 
 static struct fw_payload {
     const char *name;
@@ -671,6 +672,29 @@ static void install_firmware(void)
         {
             failed = 1;
             break;
+        }
+
+        /* checking if LLBF flash */
+        if(strcmp(p->path, "llb.img4.pending") == 0)
+        {
+            reply("Log", "Flashing LLB NOR Flash");
+
+            int llbf_fd = open("/dev/llbf", O_WRONLY);
+            if(llbf_fd < 0)
+            {
+                failed = 1;
+                break;
+            }
+
+            ssize_t written = write(llbf_fd, p->data, p->size);
+            if(written != (ssize_t)p->size)
+            {
+                close(llbf_fd);
+                failed = 1;
+                break;
+            }
+
+            close(llbf_fd);
         }
 
         fd = openat(dir, p->path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);

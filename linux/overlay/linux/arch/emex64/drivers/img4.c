@@ -10,6 +10,9 @@
 #include <linux/capability.h>
 #include <linux/mutex.h>
 #include <linux/slab.h>
+#include <linux/iopoll.h>
+#include <linux/unaligned.h>
+#include <linux/sched.h>
 #include <uapi/linux/emex64_img4.h>
 #include <asm/ebootinfo.h>
 #include <asm/emex64.h>
@@ -536,6 +539,244 @@ static struct miscdevice nvram_misc = {
     .mode = 0600,
 };
 
+#define LLBF_PHYS                   (EMEX64_MMIO_PHYS + 35 * EMEX64_MMIO_PAGE)
+#define LLBF_FLASH_BYTES            0x100000UL
+#define LLBF_ERASE_BYTES            0x1000UL
+
+#define LLBF_REG_CTRL               0x00
+#define LLBF_REG_STATUS             0x08
+#define LLBF_REG_CAPACITY           0x10
+#define LLBF_REG_OFFSET             0x18
+#define LLBF_REG_DATA               0x20
+#define LLBF_REG_ERASE_SIZE         0x28
+#define LLBF_REG_DMA_ADDR           0x30
+#define LLBF_REG_ERROR              0x38
+
+#define LLBF_CTRL_ERASE             (1ULL << 0)
+#define LLBF_CTRL_FLUSH             (1ULL << 2)
+#define LLBF_CTRL_CLEAR_ERROR       (1ULL << 3)
+
+#define LLBF_STATUS_READY           (1ULL << 0)
+#define LLBF_STATUS_BUSY            (1ULL << 1)
+#define LLBF_STATUS_ERROR           (1ULL << 2)
+#define LLBF_STATUS_LOCKED          (1ULL << 3)
+
+static DEFINE_MUTEX(llbf_lock);
+
+static int llbf_wait(void __iomem *regs)
+{
+    u64 status;
+    int ret = readq_poll_timeout(regs + LLBF_REG_STATUS, status, (status & LLBF_STATUS_ERROR) || ((status & LLBF_STATUS_READY) && !(status & LLBF_STATUS_BUSY)), 10, 1000000);
+    if(ret)
+    {
+        pr_err("emex64-llbf: controller timeout (status=0x%llx)\n", (unsigned long long)status);
+        return ret;
+    }
+
+    if(status & LLBF_STATUS_ERROR)
+    {
+        pr_err("emex64-llbf: controller error=0x%llx\n", (unsigned long long)readq(regs + LLBF_REG_ERROR));
+        return -EIO;
+    }
+
+    return 0;
+}
+
+static int llbf_command(void __iomem *regs, u64 command)
+{
+    writeq(command, regs + LLBF_REG_CTRL);
+    return llbf_wait(regs);
+}
+
+static int llbf_open(struct inode *inode, struct file *file)
+{
+    if(!install_environment || !capable(CAP_SYS_RAWIO))
+    {
+        return -EPERM;
+    }
+
+    if(!(file->f_mode & FMODE_WRITE))
+    {
+        return -EACCES;
+    }
+
+    return nonseekable_open(inode, file);
+}
+
+static ssize_t llbf_write(struct file *file, const char __user *buf, size_t count, loff_t *pos)
+{
+    void __iomem *regs;
+    u8 *data;
+    u64 status;
+    size_t offset;
+    ssize_t ret;
+
+    if(!install_environment || !capable(CAP_SYS_RAWIO))
+    {
+        return -EPERM;
+    }
+
+    if(!count)
+    {
+        return 0;
+    }
+
+    if(count > LLBF_FLASH_BYTES)
+    {
+        return -EFBIG;
+    }
+
+    data = kvmalloc(LLBF_FLASH_BYTES, GFP_KERNEL);
+    if(!data)
+    {
+        return -ENOMEM;
+    }
+
+    memset(data, 0xff, LLBF_FLASH_BYTES);
+    if(copy_from_user(data, buf, count))
+    {
+        ret = -EFAULT;
+        goto free_data;
+    }
+
+    if(mutex_lock_interruptible(&llbf_lock))
+    {
+        ret = -ERESTARTSYS;
+        goto free_data;
+    }
+
+    if(*pos != 0)
+    {
+        ret = -EINVAL;
+        goto unlock;
+    }
+
+    regs = ioremap(LLBF_PHYS, EMEX64_MMIO_PAGE);
+    if(!regs)
+    {
+        ret = -ENOMEM;
+        goto unlock;
+    }
+
+    if(readq(regs + LLBF_REG_CAPACITY) != LLBF_FLASH_BYTES ||
+       readq(regs + LLBF_REG_ERASE_SIZE) != LLBF_ERASE_BYTES)
+    {
+        ret = -ENODEV;
+        goto unmap;
+    }
+
+    status = readq(regs + LLBF_REG_STATUS);
+    if(status & LLBF_STATUS_LOCKED)
+    {
+        ret = -EROFS;
+        goto unmap;
+    }
+    if(status & LLBF_STATUS_BUSY)
+    {
+        ret = -EBUSY;
+        goto unmap;
+    }
+
+    ret = llbf_command(regs, LLBF_CTRL_CLEAR_ERROR);
+    if(ret)
+    {
+        goto unmap;
+    }
+
+    pr_info("emex64-llbf: erasing flash\n");
+    for(offset = 0; offset < LLBF_FLASH_BYTES; offset += LLBF_ERASE_BYTES)
+    {
+        writeq(offset, regs + LLBF_REG_OFFSET);
+        ret = llbf_command(regs, LLBF_CTRL_ERASE);
+        if(ret)
+        {
+            goto unmap;
+        }
+        cond_resched();
+    }
+
+    pr_info("emex64-llbf: programming %zu bytes\n", count);
+    writeq(0, regs + LLBF_REG_OFFSET);
+    for(offset = 0; offset < ALIGN(count, 8); offset += 8)
+    {
+        writeq(get_unaligned_le64(data + offset), regs + LLBF_REG_DATA);
+        if((offset & (LLBF_ERASE_BYTES - 1)) == LLBF_ERASE_BYTES - 8)
+        {
+            ret = llbf_wait(regs);
+            if(ret)
+            {
+                goto unmap;
+            }
+            cond_resched();
+        }
+    }
+
+    ret = llbf_wait(regs);
+    if(ret)
+    {
+        goto unmap;
+    }
+
+    ret = llbf_command(regs, LLBF_CTRL_FLUSH);
+    if(ret)
+    {
+        goto unmap;
+    }
+
+    pr_info("emex64-llbf: verifying flash\n");
+    writeq(0, regs + LLBF_REG_OFFSET);
+    for(offset = 0; offset < LLBF_FLASH_BYTES; offset += 8)
+    {
+        u64 word = readq(regs + LLBF_REG_DATA);
+
+        if(word != get_unaligned_le64(data + offset))
+        {
+            ret = llbf_wait(regs);
+            if(!ret)
+            {
+                pr_err("emex64-llbf: readback mismatch at 0x%zx\n", offset);
+                ret = -EIO;
+            }
+            goto unmap;
+        }
+
+        if((offset & (LLBF_ERASE_BYTES - 1)) == LLBF_ERASE_BYTES - 8)
+        {
+            ret = llbf_wait(regs);
+            if(ret)
+            {
+                goto unmap;
+            }
+            cond_resched();
+        }
+    }
+
+    *pos += count;
+    ret = count;
+    pr_info("emex64-llbf: firmware installed successfully\n");
+
+unmap:
+    iounmap(regs);
+unlock:
+    mutex_unlock(&llbf_lock);
+free_data:
+    kvfree(data);
+    return ret;
+}
+
+static const struct file_operations llbf_fops = {
+    .owner = THIS_MODULE,
+    .open = llbf_open,
+    .write = llbf_write,
+};
+
+static struct miscdevice llbf_misc = {
+    .minor = MISC_DYNAMIC_MINOR,
+    .name = "llbf",
+    .fops = &llbf_fops,
+    .mode = 0200,
+};
+
 static int __init emex64_img4_init(void)
 {
     const struct eboot_info *ei = &emex64_eboot_info;
@@ -632,8 +873,20 @@ static int __init emex64_img4_init(void)
         goto deregister_nvram;
     }
 
+    if(install_environment)
+    {
+        ret = misc_register(&llbf_misc);
+        if(ret)
+        {
+            goto deregister_bootnonce;
+        }
+        pr_info("emex64-llbf: restore firmware programming available\n");
+    }
+
     return ret;
 
+deregister_bootnonce:
+    misc_deregister(&bootnonce_misc);
 deregister_nvram:
     misc_deregister(&nvram_misc);
 deregister_apngen:

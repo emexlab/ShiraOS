@@ -52,7 +52,7 @@ mkdir -p "$ROOT/tmp"
 
 # need to make a new manifest
 img4 --ecid $ECID --nonce $NONCE manifest "$HOME/.emexlabs/img4" "$ROOT/tmp/recovery.im4m" "$ROOT/eBoot/Build/im4p/ebss.im4p" "$ROOT/eBoot/Build/im4p/ebec.im4p" "$ROOT/eBoot/Build/im4p/emexlogo.im4p"
-log "created IM4P at '$ROOT/tmp/recovery.im4m'"
+log "created IM4M at '$ROOT/tmp/recovery.im4m'"
 
 # now using the manifest we make amazing new IMG4's
 img4 --ecid $ECID --nonce $NONCE stitch "$HOME/.emexlabs/img4" "$ROOT/eBoot/Build/im4p/ebss.im4p" "$ROOT/tmp/recovery.im4m" "$ROOT/tmp/ebss.img4"

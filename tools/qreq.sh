@@ -67,11 +67,11 @@ log "created IM4M at '$ROOT/tmp/recovery.im4m'"
 
 # now using the manifest we make amazing new IMG4's
 img4 --ecid $ECID --nonce $NONCE stitch "$HOME/.emexlabs/img4" "$ROOT/eBoot/Build/im4p/ebss.im4p" "$ROOT/tmp/recovery.im4m" "$ROOT/tmp/ebss.img4"
-log "created EBSS at '$ROOT/tmp/ebss.img4'"
+log "created EBSS IMG4 container at '$ROOT/tmp/ebss.img4'"
 img4 --ecid $ECID --nonce $NONCE stitch "$HOME/.emexlabs/img4" "$ROOT/eBoot/Build/im4p/ebec.im4p" "$ROOT/tmp/recovery.im4m" "$ROOT/tmp/ebec.img4"
-log "created EBEC at '$ROOT/tmp/ebec.img4'"
+log "created EBEC IMG4 container at '$ROOT/tmp/ebec.img4'"
 img4 --ecid $ECID --nonce $NONCE stitch "$HOME/.emexlabs/img4" "$ROOT/eBoot/Build/im4p/emexlogo.im4p" "$ROOT/tmp/recovery.im4m" "$ROOT/tmp/emexlogo.img4"
-log "created LOGO at '$ROOT/tmp/emexlogo.img4'"
+log "created LOGO IMG4 container at '$ROOT/tmp/emexlogo.img4'"
 
 # booting into recovery environment
 log "booting into recovery"

@@ -142,7 +142,6 @@ See `LICENSE` for the full license terms.
 - [ ] extend kernel level firmlink support to support a not defined amount of firmlinks
 - [x] fix rebooting
 - [x] add OTA update support, so people don't have to DFU every time
-- [ ] merge `bootd.sh` and `bootr.sh` into `boot.sh`
 - [ ] extend `patchlogo.sh` for the lols
 - [x] rewrite `/init` in pure C
 - [x] only let the init process(so PID 1) register firmlinks

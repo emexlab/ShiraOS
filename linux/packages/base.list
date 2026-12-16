@@ -1,7 +1,4 @@
 # Packages preinstalled on SSV
-emex64-base
-linux-image-emex64
-grub-emex64
 glibc
 libgcc
 ncurses
@@ -39,29 +36,14 @@ kmod
 bzip2
 lz4
 xxhash
-db
-libgpg-error
 npth
-libgcrypt
-libassuan
-libksba
-gnupg
 dialog
 psmisc
 binutils
 tzdata
-git
-wget
 curl
-libplist
-libgeneral
-img4tool
 nano
 man-pages
 mandoc
 linux-libc-dev
-htop
-make
-python3
-2048
 xxd

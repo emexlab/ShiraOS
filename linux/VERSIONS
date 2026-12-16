@@ -16,7 +16,7 @@ EMEX64_BASE_VERSION=1.0
 EMEX64_ISA_LEVEL=22
 
 # The kernel version
-LINUX_VERSION=v6.18.67
+LINUX_VERSION=v6.18.68
 #LINUX_LOCALVERSION=.1   # in case we need to do patches down the road
 
 # Other packages

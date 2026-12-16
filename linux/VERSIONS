@@ -1,6 +1,6 @@
 # the root of truth
 SHIRA_VERSION=1.0.0
-SHIRA_STAGE="Indev 8"
+SHIRA_STAGE="Indev 9"
 SHIRA_RELEASE_TYPE=Internal
 
 SHIRA_BUILD_TRAIN=SweetPotato

@@ -1,18 +1,7 @@
 # RestoreRamdisk Packages
 e2fsprogs
-dosfstools
-tar
-gzip
-xz
-zstd
-lz4
-bzip2
-zlib
-kmod
 openssl
 bash
 glibc
-libgcc
-ncurses
 util-linux
 coreutils

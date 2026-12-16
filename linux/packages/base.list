@@ -47,3 +47,4 @@ man-pages
 mandoc
 linux-libc-dev
 xxd
+libplist

@@ -291,6 +291,18 @@ void register_firmlinks(void)
 
 int main(int, char **argv, char **envp)
 {
+    if(getpid() != 1)
+    {
+        fatal("not running as init");
+        return -1;
+    }
+
+    if(geteuid() != 0)
+    {
+        fatal("not running as root");
+        return -1;
+    }
+
     /* mounting at mount points early */
     if(mount("proc", "/proc", "proc", 0, NULL) < 0)
     {

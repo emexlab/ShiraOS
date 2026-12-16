@@ -428,7 +428,7 @@ PY_SYSTEM
         --sysroot="$BUILD/sysroot" \
         -O2 -Wall -Wextra \
         "$HERE/local/init/main.c" \
-        -o "$stage/init" -lcrypto
+        -o "$stage/sbin/init" -lcrypto
 
     MINIZIP="$HERE/src/zlib/contrib/minizip"
 
@@ -476,7 +476,7 @@ PY_SYSTEM
     DM_TABLE="$DM_TABLE sha256 $SSV_ROOT_HASH $SSV_SALT"
     DM_TABLE="$DM_TABLE 1 panic_on_corruption"
 
-    SSV_CMDLINE="root=/dev/dm-0 rootfstype=ext4 ro rootwait init=/init"
+    SSV_CMDLINE="root=/dev/dm-0 rootfstype=ext4 ro rootwait init=/sbin/init"
     SSV_CMDLINE="$SSV_CMDLINE rootflags=noload"
     SSV_CMDLINE="$SSV_CMDLINE dm-mod.waitfor=PARTLABEL=System"
     SSV_CMDLINE="$SSV_CMDLINE dm-mod.create=\"$DM_TABLE\""

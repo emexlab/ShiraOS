@@ -131,24 +131,10 @@ See `LICENSE` for the full license terms.
 - [x] KASLR **(Kernel Address Space Layout Randomization)**
 
 ### Todo
-- [x] removing apt/dpkg (since those won't be on SSV, we will write our own package manager `spu` aka "Shira Package Utility" which will install packages into `/opt/bootstrap` since rootfs will be read-only and `/opt/bootstrap` won't exist by default you have to install it with a bash script later)
-- [x] adding Signed System Volume (SSV)
-- [x] getting rid of the deprecated UEFI support in the linux kernel
-- [x] fix networking
-- [x] kernel level firmlink support
-- [x] Make `/etc` read-write, so create `/etc` in DATA volume initialization and use a `/etc` firmlink
-- [x] `/private` path and mounts, instead of using `/mnt`, use `/private/etc`, `/private/preboot`, `/private/var`, etc
 - [ ] fix firmlink problems in VFS (certain operations dont work)
 - [ ] extend kernel level firmlink support to support a not defined amount of firmlinks
-- [x] fix rebooting
-- [x] add OTA update support, so people don't have to DFU every time
-- [x] rewrite `/init` in pure C
-- [x] only let the init process(so PID 1) register firmlinks
-- [x] rotate nonce generator once per boot
 - [ ] rewrite apple's `nvram` command 1:1
-- [x] allow changing `boot-args`, by just blocking boot arguments that change what gets mounted as what (aka keeping SSV enforcement, enforcing SSV lol)
 - [ ] rewrite ramdisk init as native binary so we can drop all of the heavy bash script needy packages (stopping this google shit)
 - [ ] fix tools like `fastfetch` acting weird in non-root userspace (atleast on my machine)
 - [ ] make system volume sizing dynamic
-- [x] make `updated` flash LLBF
 - [ ] add a small TTY setup to the beginning of init when not setup'd yet.

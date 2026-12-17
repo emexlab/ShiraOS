@@ -291,6 +291,10 @@ void register_firmlinks(void)
 
 int main(int, char **argv, char **envp)
 {
+    /*
+     * checking if we launched in the right
+     * environment.
+     */
     if(getpid() != 1)
     {
         fatal("not running as init");
@@ -331,6 +335,6 @@ int main(int, char **argv, char **envp)
     register_firmlinks();
 #endif /* !DO_FIRMLINK_EMULATION */
 
-    /* handoff control to systemd */
+    /* becoming systemd */
     execve("/usr/lib/systemd/systemd", argv, envp);
 }

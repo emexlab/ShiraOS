@@ -149,3 +149,4 @@ See `LICENSE` for the full license terms.
 - [ ] rewrite apple's `nvram` command 1:1
 - [x] allow changing `boot-args`, by just blocking boot arguments that change what gets mounted as what (aka keeping SSV enforcement, enforcing SSV lol)
 - [ ] rewrite ramdisk init as native binary so we can drop all of the heavy bash script needy packages (stopping this google shit)
+- [ ] fix tools like `fastfetch` acting weird in non-root userspace (atleast on my machine)

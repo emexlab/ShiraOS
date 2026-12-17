@@ -795,7 +795,7 @@ build_ramdisk() {
 
     # Minimal restore database
     cat > "$RAMDISK/etc/passwd" <<'EOF'
-root:x:0:0:root:/root:/bin/zsh
+root:x:0:0:root:/root:/sbin/nologin
 EOF
 
     cat > "$RAMDISK/etc/group" <<'EOF'
@@ -817,99 +817,8 @@ EOF
     chmod 644 "$RAMDISK/etc/group"
     chmod 600 "$RAMDISK/etc/shadow"
 
-    cat > "$RAMDISK/init" <<'EOF'
-#!/bin/bash
+    ln -sfn "/sbin/restored" "$RAMDISK/init"
 
-# we need proc first before checking for verbose lol
-mount -t proc proc /proc
-
-# is it verbose?
-VERBOSE=0
-case " $(cat /proc/cmdline) " in
-    *" -v "*) VERBOSE=1 ;;
-esac
-
-log()
-{
-    if [ "$VERBOSE" -eq 1 ]; then
-        printf 'restore: %s\n' "$*"
-    fi
-}
-
-fatal()
-{
-    printf 'restore: FATAL: %s\n' "$*" >&2
-    while true; do
-        sleep 3600
-    done
-}
-
-# we run as root
-cd /root
-
-log "preparing POSIX environment"
-export PATH=/usr/bin:/usr/sbin:/bin:/sbin
-export HOME=/root
-export TERM=vt100
-export SHELL=zsh
-export PS1='%B%F{cyan}shira%f%b:%B%F{blue}%~%f%b# '
-
-# we need SSV
-log "sealing restore ramdisk"
-mount -o remount,ro,restoreramdisk / ||
-    fatal "Failed to seal restore ramdisk"
-
-log "creating mounts"
-mount -t devtmpfs devtmpfs /dev
-mount -t sysfs sysfs /sys
-# do not allow any execution from payloads
-# the attacker may has supplied
-mount -t tmpfs -o rw,nosuid,nodev,noexec,mode=1777 tmpfs /tmp
-mount -t tmpfs -o rw,nosuid,nodev,noexec,mode=0755 tmpfs /run
-
-log "configuring USB restore interface"
-
-mount -t configfs configfs /sys/kernel/config ||
-    fatal "Failed to mount configfs"
-
-GADGET=/sys/kernel/config/usb_gadget/shira
-
-mkdir -p "$GADGET" ||
-    fatal "Failed to create USB gadget"
-
-echo 0xe640 > "$GADGET/idVendor"
-echo 0x0004 > "$GADGET/idProduct"
-echo 0x0200 > "$GADGET/bcdUSB"
-echo 0x0100 > "$GADGET/bcdDevice"
-
-mkdir -p "$GADGET/strings/0x409"
-echo "emexLabs" > "$GADGET/strings/0x409/manufacturer"
-echo "Shira Restore" > "$GADGET/strings/0x409/product"
-
-mkdir -p "$GADGET/configs/c.1/strings/0x409"
-echo "Restore" > "$GADGET/configs/c.1/strings/0x409/configuration"
-echo 250 > "$GADGET/configs/c.1/MaxPower"
-
-mkdir -p "$GADGET/functions/ffs.restore"
-
-ln -s "$GADGET/functions/ffs.restore" \
-    "$GADGET/configs/c.1/ffs.restore"
-
-mkdir -p /run/restore-usb
-
-mount -t functionfs restore /run/restore-usb ||
-    fatal "Failed to mount FunctionFS"
-
-[ -e /run/restore-usb/ep0 ] ||
-    fatal "FunctionFS ep0 missing"
-
-log "starting restored"
-
-/sbin/restored ||
-    fatal "restored terminated"
-EOF
-
-    chmod 755 "$RAMDISK/init"
     chmod 1777 "$RAMDISK/tmp"
 
     cp -a "$ROOT/usr/lib/"*.so* "$RAMDISK/usr/lib/"

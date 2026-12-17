@@ -1426,14 +1426,171 @@ static void *usb_commands(void*)
     return NULL;
 }
 
+struct gadget_udc_data_struct {
+    const char *path;
+    const char *payload;
+} gadget_udc_data[] = {
+    { "/sys/kernel/config/usb_gadget/shira/idVendor", "0xe640" },
+    { "/sys/kernel/config/usb_gadget/shira/idProduct", "0x0004" },
+    { "/sys/kernel/config/usb_gadget/shira/bcdUSB", "0x0200" },
+    { "/sys/kernel/config/usb_gadget/shira/bcdDevice", "0x0100" },
+    { "/sys/kernel/config/usb_gadget/shira/strings/0x409/manufacturer", "emexLabs" },
+    { "/sys/kernel/config/usb_gadget/shira/configs/c.1/strings/0x409/configuration", "Restore" },
+    { "/sys/kernel/config/usb_gadget/shira/configs/c.1/MaxPower", "250" },
+};
+
+int mkdir_p(const char *cpath,
+            mode_t mode)
+{
+    char *path = strdup(cpath);
+    if(path == NULL)
+    {
+        errno = ENOMEM;
+        return -1;
+    }
+
+    size_t path_len = strlen(path);
+    char *path_cursor = calloc(1, path_len + 1);    /* make sure it is nullified */
+
+    /* loop with the cursor */
+    char *path_component = strtok(path, "/");
+    while(path_component != NULL)
+    {
+        size_t cur_len = strlen(path_cursor);
+        if(cur_len < path_len)
+        {
+            snprintf(path_cursor + cur_len, (path_len + 1) - cur_len, "/%s", path_component);
+        }
+
+        /* creating path */
+        int ret = mkdir(path_cursor, mode);
+        if(ret == 0 || errno == EEXIST)
+        {
+            goto next_component;
+        }
+
+        free(path_cursor);
+        return ret;
+
+    next_component:
+        path_component = strtok(NULL, "/");
+    }
+
+    free(path_cursor);
+    return 0;
+}
+
 int main(void)
 {
-    if(geteuid() != 0)
+    /*
+     * checking if we launched in the right
+     * environment.
+     */
+    if(getpid() != 1)
     {
-        fprintf(stderr, "restored requires root\n");
+        perror("not running as init");
         return 1;
     }
 
+    if(geteuid() != 0)
+    {
+        perror("not running as root");
+        return 1;
+    }
+
+    /* mounting at mount points early */
+    if(mount("proc", "/proc", "proc", 0, NULL) < 0)
+    {
+        perror("mounting procfs");
+        return 1;;
+    }
+
+    if(mount("sysfs", "/sys", "sysfs", 0, NULL) < 0)
+    {
+        perror("mounting sysfs");
+        return 1;
+    }
+
+    if(mount("devtmpfs", "/dev", "devtmpfs", MS_NOSUID, "mode=0755") < 0 && errno != EBUSY)
+    {
+        perror("mounting devtmpfs");
+        return 1;
+    }
+
+    /* fixup POSIX environment */
+    setenv("PATH", "/usr/bin:/usr/sbin:/bin:/sbin", 1);
+    setenv("HOME", "/root", 1);
+    setenv("TERM", "vt100", 1);
+
+    /* seal restoreramdisk (for the rest of this session) */
+    if(mount(NULL, "/", NULL, MS_REMOUNT | MS_RDONLY, "restoreramdisk") < 0)
+    {
+        perror("sealing RestoreRamdisk");
+        return 1;
+    }
+
+    /*
+     * create temporary safe to receive user data into
+     * ramfs modifyable directories.
+     */
+    if(mount("tmpfs", "/tmp", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=1777") < 0)
+    {
+        perror("creating temporary save directory /tmp");
+        return 1;
+    }
+    if(mount("tmpfs", "/run", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755") < 0)
+    {
+        perror("creating temporary save directory /run");
+        return 1;
+    }
+
+    /* preparing USB controller */
+    if(mount("configfs", "/sys/kernel/config", "configfs", 0, NULL) < 0)
+    {
+        perror("mounting configfs");
+        return 1;
+    }
+
+    if(mkdir_p("/sys/kernel/config/usb_gadget/shira", 0755) != 0 ||
+       mkdir_p("/sys/kernel/config/usb_gadget/shira/strings/0x409", 0755) != 0 ||
+       mkdir_p("/sys/kernel/config/usb_gadget/shira/functions/ffs.restore", 0755) != 0 ||
+       mkdir_p("/run/restore-usb", 0755) != 0 ||
+       mkdir_p("/sys/kernel/config/usb_gadget/shira/configs/c.1/strings/0x409", 0755) != 0 ||
+       mkdir_p("/sys/kernel/config/usb_gadget/shira/functions/ffs.restore", 0755) != 0)
+    {
+        perror("creating USB gadget paths for restore");
+        return 1;
+    }
+
+    /* now we configure the gadget */
+    for(uint64_t i = 0; i < (sizeof(gadget_udc_data) / sizeof(struct gadget_udc_data_struct)); i++)
+    {
+        struct gadget_udc_data_struct *gadget_entry = &gadget_udc_data[i];
+
+        int fd = open(gadget_entry->path, O_WRONLY | O_TRUNC | O_CREAT, 0777);
+        if(fd < 0)
+        {
+            perror("creating USB gadget configuration");
+            return 1;
+        }
+
+        dprintf(fd, "%s", gadget_entry->payload);
+        close(fd);
+    }
+
+    if(symlink("/sys/kernel/config/usb_gadget/shira/functions/ffs.restore", "/sys/kernel/config/usb_gadget/shira/configs/c.1/ffs.restore") != 0)
+    {
+        perror("creating symbolic link");
+        return 1;
+    }
+
+    if(mount("restore", "/run/restore-usb", "functionfs", 0, NULL) < 0)
+    {
+        perror("creating functionfs mount");
+        return 1;
+    }
+
+    /* woohoo restore starts */
     ui_start();
 
     int ep0 = open(FFS "/ep0", O_RDWR | O_CLOEXEC);

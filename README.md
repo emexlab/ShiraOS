@@ -151,3 +151,4 @@ See `LICENSE` for the full license terms.
 - [ ] fix tools like `fastfetch` acting weird in non-root userspace (atleast on my machine)
 - [ ] make system volume sizing dynamic
 - [x] make `updated` flash LLBF
+- [ ] add a small TTY setup to the beginning of init when not setup'd yet.

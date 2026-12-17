@@ -29,26 +29,6 @@
 #include <string.h>
 #include "nvram.h"
 
-/* this will later be libnvram */
-
-struct nvram_variable {
-    char *name;
-    char *value;
-};
-
-typedef struct nvram {
-    /* main lock */
-    pthread_mutex_t lock;
-
-    /* main properties */
-    int fd;
-    uint8_t content[NVRAM_BYTES];
-
-    /* variable table */
-    size_t count;
-    struct nvram_variable *table;
-} *nvram_t;
-
 /*===----------------------------------------------------------------------===
  * Private NVRAM helpers
  *===----------------------------------------------------------------------===*/
@@ -216,7 +196,7 @@ static void nvram_table_destroy(nvram_t nvram)
 }
 
 /* nvram must be locked */
-static bool nvram_table_init(nvram_t nvram)
+bool nvram_table_init(nvram_t nvram)
 {
     if(nvram == NULL)
     {

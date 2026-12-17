@@ -34,10 +34,29 @@
 #define NVRAM_HEADER_SIZE   16
 #define NVRAM_VARTB_SIZE    (0x10000UL - NVRAM_HEADER_SIZE)
 
-typedef struct nvram *nvram_t;
+struct nvram_variable {
+    char *name;
+    char *value;
+};
+
+typedef struct nvram {
+    /* main lock */
+    pthread_mutex_t lock;
+
+    /* main properties */
+    int fd;
+    uint8_t content[NVRAM_BYTES];
+
+    /* variable table */
+    size_t count;
+    struct nvram_variable *table;
+} *nvram_t;
 
 nvram_t nvram_open(const char *path);
 bool nvram_close(nvram_t nvram);
+
+/* in case you need the variables immediately */
+bool nvram_table_init(nvram_t nvram);
 
 /*
  * before closing, you have to sync

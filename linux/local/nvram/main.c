@@ -66,6 +66,7 @@ static _Noreturn void nvusage(const char *reason,
     nvprintf(
         "(usage: %s)\n"
         "nvram name[=value] ...\n"
+        "\t-p         print all firmware variables\n"
         "\t-d         delete the named variable(does not return error code)\n"
         "\t-r         delete the named variable(returns error code if any)\n"
         "\tname=value set named variable\n"
@@ -139,6 +140,15 @@ int main(int argc, char *argv[])
                         }
                         needs_sync = true;
                         goto next_arg;
+                    case 'p':
+                        if(nvram_table_init(nvram))
+                        {
+                            for(size_t i = 0; i < nvram->count; i++)
+                            {
+                                printf("%s\t%s\n", nvram->table[i].name, nvram->table[i].value);
+                            }
+                        }
+                        break;
                     default:
                         nvusage("no such option as -%c", opt);
                 }

@@ -151,3 +151,4 @@ See `LICENSE` for the full license terms.
 - [ ] rewrite ramdisk init as native binary so we can drop all of the heavy bash script needy packages (stopping this google shit)
 - [ ] fix tools like `fastfetch` acting weird in non-root userspace (atleast on my machine)
 - [ ] make system volume sizing dynamic
+- [ ] make updated flash LLBF

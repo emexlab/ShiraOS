@@ -831,6 +831,7 @@ EOF
     # cleanup pass
     rm -rf "$RAMDISK/usr/include"
     rm -rf "$RAMDISK/usr/share/et" "$RAMDISK/usr/share/man" "$RAMDISK/usr/share/ss"
+    rm -rf "$RAMDISK/var"
 
     PLD_OUT=$HERE/Build
 

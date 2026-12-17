@@ -367,6 +367,24 @@ PY_SYSTEM
 
     cp -a "$HERE/rootfs-gnu/." "$stage/"
 
+    (cd "$HERE/rootfs-gnu" && find . -mindepth 1) | while IFS= read -r p; do
+        if [ -L "$stage/$p" ] || [ ! -e "$stage/$p" ]; then
+            continue
+        elif [ -d "$stage/$p" ]; then
+            case $p in
+            ./etc/sudoers.d) chmod 750 "$stage/$p" ;;
+            *) chmod 755 "$stage/$p" ;;
+            esac
+        else
+            case $p in
+            ./usr/bin/*|./usr/sbin/*|./usr/libexec/*) chmod 755 "$stage/$p" ;;
+            ./etc/shadow|./etc/gshadow|./etc/ssh/ssh_host_*_key) chmod 600 "$stage/$p" ;;
+            ./etc/sudoers|./etc/sudoers.d/*) chmod 440 "$stage/$p" ;;
+            *) chmod 644 "$stage/$p" ;;
+            esac
+        fi
+    done
+
     generate_version_files "$stage"
 
     mkdir -p "$stage/private/preboot"

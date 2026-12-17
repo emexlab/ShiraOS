@@ -39,9 +39,21 @@
 #include <unistd.h>
 #include <time.h>
 #include "restore_img4.h"
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
 #include <sys/reboot.h>
+
+static int ct_memcmp(const void *a,
+                     const void *b,
+                     size_t n)
+{
+    const volatile uint8_t *pa = (const volatile uint8_t *)a;
+    const volatile uint8_t *pb = (const volatile uint8_t *)b;
+    uint8_t diff = 0;
+    for(size_t i = 0; i < n; ++i)
+    {
+        diff |= (uint8_t)(pa[i] ^ pb[i]);
+    }
+    return diff;
+}
 
 #define FW_LIMIT            (32u * 1024u * 1024u)
 #define FW_TOTAL_LIMIT      (48u * 1024u * 1024u)
@@ -775,7 +787,7 @@ static void receive_system(const char *cmd)
     uint8_t expected[64], actual[64];
     size_t start;
     uint8_t *prefix = NULL, *tail = NULL, *buf = NULL;
-    EVP_MD_CTX *ctx = NULL;
+    struct shake256_ctx shake_ctx;
     int fd = -1, ok = 0;
     struct stat st;
     const char *why = "System metadata rejected";
@@ -794,8 +806,7 @@ static void receive_system(const char *cmd)
     prefix = malloc(pn);
     tail = malloc(tn);
     buf = malloc(SYSTEM_BUFFER_SIZE);
-    ctx = EVP_MD_CTX_new();
-    if(!prefix || !tail || !buf || !ctx)
+    if(!prefix || !tail || !buf)
     {
         goto out;
     }
@@ -848,10 +859,8 @@ static void receive_system(const char *cmd)
     ui_progress(750);
     reply("Log", "Verifying filesystem");
     why = "Filesystem verification failed";
-    if(EVP_DigestInit_ex(ctx, EVP_shake256(), NULL) != 1 || EVP_DigestUpdate(ctx, prefix + start, pn - start) != 1)
-    {
-        goto out;
-    }
+    shake256_init(&shake_ctx);
+    shake256_update(&shake_ctx, prefix + start, pn - start);
 
     for(uint64_t off = 0; off < raw;)
     {
@@ -870,10 +879,11 @@ static void receive_system(const char *cmd)
             }
             got += (size_t)n;
         }
-        if(!active_session() || EVP_DigestUpdate(ctx, buf, got) != 1)
+        if(!active_session())
         {
             goto out;
         }
+        shake256_update(&shake_ctx, buf, got);
         off += got;
         ui_progress(750 + (unsigned)(190 * off / raw));
         if(off < raw)
@@ -884,7 +894,8 @@ static void receive_system(const char *cmd)
         }
     }
 
-    if(EVP_DigestFinalXOF(ctx, actual, 64) != 1 || CRYPTO_memcmp(actual, expected, 64) || !active_session())
+    shake256_final(&shake_ctx, actual, 64);
+    if(ct_memcmp(actual, expected, 64) || !active_session())
     {
         goto out;
     }
@@ -903,7 +914,6 @@ out:
         close(fd);
     }
 
-    EVP_MD_CTX_free(ctx);
     free(prefix);
     free(tail);
     free(buf);

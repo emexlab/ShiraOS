@@ -99,6 +99,87 @@ static int shake(uint8_t out[DIGEST],
     return 0;
 }
 
+void shake256_init(struct shake256_ctx *ctx)
+{
+    memset(ctx, 0, sizeof(*ctx));
+}
+
+void shake256_update(struct shake256_ctx *ctx,
+                     const uint8_t *in,
+                     size_t inlen)
+{
+    if(!inlen)
+    {
+        return;
+    }
+
+    uint8_t *bytes = (uint8_t *)ctx->state;
+
+    if(ctx->pos)
+    {
+        size_t take = SHAKE256_RATE - ctx->pos;
+        if(take > inlen)
+        {
+            take = inlen;
+        }
+        for(size_t i = 0; i < take; i++)
+        {
+            bytes[ctx->pos + i] ^= in[i];
+        }
+        ctx->pos += take;
+        in += take;
+        inlen -= take;
+        if(ctx->pos == SHAKE256_RATE)
+        {
+            keccakf1600(ctx->state);
+            ctx->pos = 0;
+        }
+        if(!inlen)
+        {
+            return;
+        }
+    }
+
+    while(inlen >= SHAKE256_RATE)
+    {
+        for(unsigned i = 0; i < 17; i++)
+        {
+            ctx->state[i] ^= load64(in + i * 8);
+        }
+        keccakf1600(ctx->state);
+        in += SHAKE256_RATE;
+        inlen -= SHAKE256_RATE;
+    }
+
+    for(size_t i = 0; i < inlen; i++)
+    {
+        bytes[i] ^= in[i];
+    }
+    ctx->pos = inlen;
+}
+
+void shake256_final(struct shake256_ctx *ctx,
+                    uint8_t *out,
+                    size_t outlen)
+{
+    uint8_t *bytes = (uint8_t *)ctx->state;
+    bytes[ctx->pos] ^= 0x1F;
+    bytes[SHAKE256_RATE - 1] ^= 0x80;
+    keccakf1600(ctx->state);
+
+    while(outlen)
+    {
+        size_t n = outlen < SHAKE256_RATE ? outlen : SHAKE256_RATE;
+        memcpy(out, ctx->state, n);
+        out += n;
+        outlen -= n;
+        if(outlen)
+        {
+            keccakf1600(ctx->state);
+        }
+    }
+}
+
 static int label(const struct der *e, uint32_t name)
 {
     uint8_t b[4] = {name >> 24, name >> 16, name >> 8, name};

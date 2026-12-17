@@ -27,6 +27,15 @@
 #include <stdint.h>
 #include <linux/emex64_img4.h>
 
+struct shake256_ctx {
+    uint64_t state[25];
+    size_t pos;
+};
+
+void shake256_init(struct shake256_ctx *ctx);
+void shake256_update(struct shake256_ctx *ctx, const uint8_t *in, size_t inlen);
+void shake256_final(struct shake256_ctx *ctx, uint8_t *out, size_t outlen);
+
 int restore_img4_verify(const uint8_t *file, size_t size, const char type[4], const uint8_t pin[EMEX64_IM4M_DIGEST_SIZE], const struct emex64_img4_device *device);
 int restore_system_metadata(const uint8_t *prefix, size_t pn, const uint8_t *tail, size_t tn, uint64_t raw, const uint8_t pin[64], const struct emex64_img4_device *device, size_t *im4p_start, uint8_t expected[64]);
 

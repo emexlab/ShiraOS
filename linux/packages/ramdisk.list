@@ -1,6 +1,5 @@
 # RestoreRamdisk Packages
 e2fsprogs
-openssl
 bash
 glibc
 util-linux

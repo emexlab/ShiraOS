@@ -1,3 +1,0 @@
-Section: libs
-Depends: libc6
-Description: efivar: UEFI variables from /sys/firmware/efi/efivars, the libraries and the efivar program

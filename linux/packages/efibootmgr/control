@@ -1,3 +1,0 @@
-Section: admin
-Depends: libc6, efivar
-Description: efibootmgr: shows and changes the boot entries of the UEFI firmware

@@ -2076,42 +2076,6 @@ if [ "$1" = remove ]; then
 fi
 exit 0
 EOF
-mkdir -p "$HERE/debs"
-rm -f "$HERE"/debs/linux-image-*.deb "$HERE"/debs/linux-lts_*.deb
-"$PYTHON" "$HERE/host/mkdeb.py" "$KPKG" "$HERE/debs/${KIMAGE}_${LINUX_PACKAGE_VERSION}_emex64e.deb"
-KMETA=$BUILD/linux-image-meta
-rm -rf "$KMETA"
-mkdir -p "$KMETA/DEBIAN"
-cat > "$KMETA/DEBIAN/control" <<EOF
-Package: linux-image-emex64
-Version: $LINUX_PACKAGE_VERSION
-Architecture: emex64e
-Maintainer: emexLabs <apt@emexlabs.org>
-Section: kernel
-Priority: optional
-Depends: $KIMAGE (= $LINUX_PACKAGE_VERSION)
-Description: Linux for emex64 (the newest kernel)
- Nothing is in this package: it depends on the newest kernel for emex64,
- so that an upgrade installs it.
-EOF
-"$PYTHON" "$HERE/host/mkdeb.py" "$KMETA" "$HERE/debs/linux-image-emex64_${LINUX_PACKAGE_VERSION}_emex64e.deb"
-KDBG=$BUILD/linux-image-dbg
-rm -rf "$KDBG"
-mkdir -p "$KDBG/DEBIAN" "$KDBG/usr/lib/debug/boot"
-cp "$BUILD/linux/vmlinux" "$KDBG/usr/lib/debug/boot/vmlinux-$KERNEL_RELEASE"
-cat > "$KDBG/DEBIAN/control" <<EOF
-Package: $KIMAGE-dbg
-Version: $LINUX_PACKAGE_VERSION
-Architecture: emex64e
-Maintainer: emexLabs <apt@emexlabs.org>
-Section: debug
-Priority: optional
-Description: Linux $KERNEL_RELEASE for emex64, with its symbols
- vmlinux, the kernel before its symbols were taken out
- (/usr/lib/debug/boot/vmlinux-$KERNEL_RELEASE): what a debugger wants,
- and what the addresses of an oops are looked up in.
-EOF
-"$PYTHON" "$HERE/host/mkdeb.py" "$KDBG" "$HERE/debs/${KIMAGE}-dbg_${LINUX_PACKAGE_VERSION}_emex64e.deb"
 
 # rootfs
 echo "== root file system"
@@ -2145,9 +2109,6 @@ done
 mkdir -p "$ROOT/etc/systemd/system/sysinit.target.wants"
 ln -sf /usr/lib/systemd/system/emex64-depmod.service \
     "$ROOT/etc/systemd/system/sysinit.target.wants/emex64-depmod.service"
-ln -sf /usr/lib/systemd/system/sys-firmware-efi-efivars.mount \
-    "$ROOT/etc/systemd/system/sysinit.target.wants/sys-firmware-efi-efivars.mount"
-mkdir -p "$ROOT/boot/efi"
 mkdir -p "$ROOT/proc" "$ROOT/sys" "$ROOT/dev" "$ROOT/run" "$ROOT/tmp" "$ROOT/root" \
     "$ROOT/mnt" "$ROOT/var" "$ROOT/home" "$ROOT/usr/local/bin"
 chmod 1777 "$ROOT/tmp"

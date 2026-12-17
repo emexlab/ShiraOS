@@ -699,14 +699,12 @@ static void install_firmware(void)
             }
 
             ssize_t written = write(llbf_fd, p->data, p->size);
+            close(llbf_fd);
             if(written != (ssize_t)p->size)
             {
-                close(llbf_fd);
                 failed = 1;
                 break;
             }
-
-            close(llbf_fd);
         }
 
         fd = openat(dir, p->path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);

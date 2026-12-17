@@ -1,4 +1,4 @@
-# emexOS Makefile lol
+# ShiraOS Makefile lol
 PROJECT_ROOT := $(CURDIR)
 
 EMEXTOOLCHAIN := EmexToolchain

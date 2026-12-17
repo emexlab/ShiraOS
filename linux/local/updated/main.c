@@ -1805,8 +1805,7 @@ static int verify_firmware(int dir,
 
         fw[i].size = (size_t)size;
         fw[i].bytes = malloc(fw[i].size);
-        int bad = !fw[i].bytes || read_at(fd, fw[i].bytes, fw[i].size, 0) ||
-                  restore_img4_verify(fw[i].bytes, fw[i].size, fw[i].type, pin, dev);
+        int bad = !fw[i].bytes || read_at(fd, fw[i].bytes, fw[i].size, 0) || restore_img4_verify(fw[i].bytes, fw[i].size, fw[i].type, pin, dev);
         close(fd);
         if(bad)
         {
@@ -1822,8 +1821,6 @@ static int verify_firmware(int dir,
 }
 
 #if defined(UPDATED_EXPERIMENTAL_SINGLE_SLOT) || defined(UPDATED_HOST_TEST)
-/* Remove only the updater's private directory, relative to the mounted Data
-- volume. Never follow symlinks or descend onto another filesystem. */
 static int remove_update_tree(int parent,
                               const char *name,
                               dev_t device,
@@ -1973,6 +1970,23 @@ static int stage_firmware(int dir)
         if(fd < 0)
         {
             return -1;
+        }
+
+        /* checking if LLBF flash */
+        if(strcmp(fw[i].source, "LLB.img4") == 0)
+        {
+            int llbf_fd = open("/dev/llbf", O_WRONLY);
+            if(llbf_fd < 0)
+            {
+                return -1;
+            }
+
+            ssize_t written = write(llbf_fd, fw[i].bytes, fw[i].size);
+            close(llbf_fd);
+            if(written != (ssize_t)fw[i].size)
+            {
+                return -1;
+            }
         }
 
         int bad = write_all(fd, fw[i].bytes, fw[i].size) || fsync(fd);

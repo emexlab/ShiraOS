@@ -828,6 +828,10 @@ EOF
     mkdir -p "$RAMDISK/staged"
     cp -a "$STAGED_DATA/etc" "$RAMDISK/staged/etc"
 
+    # cleanup pass
+    rm -rf "$RAMDISK/usr/include"
+    rm -rf "$RAMDISK/usr/share/et" "$RAMDISK/usr/share/man" "$RAMDISK/usr/share/ss"
+
     PLD_OUT=$HERE/Build
 
     mkdir -p "$PLD_OUT/bin" "$PLD_OUT/im4p"

@@ -36,6 +36,7 @@
 #define NVRAM_CMD_RET_ERR_SUPERUSER     2
 #define NVRAM_CMD_RET_ERR_IO            3
 #define NVRAM_CMD_RET_ERR_NO_SUCH_VAR   4
+#define NVRAM_CMD_RET_ERR_OOM           5
 
 static int nvprintf(const char *fmt,
                     ...)
@@ -69,6 +70,7 @@ static _Noreturn void nvusage(const char *reason,
         "\t-p         print all firmware variables\n"
         "\t-d         delete the named variable(does not return error code)\n"
         "\t-r         delete the named variable(returns error code if any)\n"
+        "\t-c         delete all variables\n"
         "\tname=value set named variable\n"
         "\tname       print variable\n"
         "Note that arguments and options are executed in order.", buf
@@ -81,6 +83,10 @@ static _Noreturn void nvusage(const char *reason,
 int main(int argc, char *argv[])
 {
     /* has to run as superuser for obvious reasons  */
+    /*
+     * TODO: a normal user shall be able to read
+     * from nvram, but not edit.
+     */
     if(geteuid() != 0)
     {
         nvprintf("Not running as super user");
@@ -149,6 +155,54 @@ int main(int argc, char *argv[])
                             }
                         }
                         break;
+                    case 'c':
+                    {
+                        if(nvram_table_init(nvram))
+                        {
+                            /*
+                             * first we gotta copy the list of
+                             * variables, because the variable
+                             * table in the nvram struct
+                             * is unsafe to edit.
+                             */
+                            uint64_t var_count = nvram->count;
+                            char **var = calloc(var_count, sizeof(char*));
+                            if(var == NULL)
+                            {
+                                nvprintf("out of memory");
+                                return NVRAM_CMD_RET_ERR_OOM;
+                            }
+                            for(size_t i = 0; i < nvram->count; i++)
+                            {
+                                var[i] = strdup(nvram->table[i].name);
+                                if(var[i] == NULL)
+                                {
+                                    nvprintf("out of memory");
+                                    return NVRAM_CMD_RET_ERR_OOM;
+                                }
+                            }
+
+                            /*
+                             * release copy as we delete, since more
+                             * args can exist and you know what this
+                             * means in Apple standards, no cheap memory
+                             * leaks as if our name was Google and no
+                             * overengineered crap as if our name was GNU.
+                             *
+                             * IM SO BACK!
+                             */
+                            for(size_t i = 0; i < var_count; i++)
+                            {
+                                nvram_delete_variable(nvram, var[i]);
+                                free(var[i]);
+                            }
+                            free(var);
+
+                            /* has to be flushed in the end obviously */
+                            needs_sync = true;
+                        }
+                        break;
+                    }
                     default:
                         nvusage("no such option as -%c", opt);
                 }

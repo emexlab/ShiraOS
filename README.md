@@ -135,6 +135,7 @@ See `LICENSE` for the full license terms.
 - [ ] extend kernel level firmlink support to support a not defined amount of firmlinks
 - [ ] rewrite apple's `nvram` command 1:1
 - [ ] rewrite ramdisk init as native binary so we can drop all of the heavy bash script needy packages (stopping this google shit)
-- [ ] fix tools like `fastfetch` acting weird in non-root userspace (atleast on my machine)
+- [x] fix tools like `fastfetch` acting weird in non-root userspace (atleast on my machine)
 - [ ] make system volume sizing dynamic
 - [ ] add a small TTY setup to the beginning of init when not setup'd yet.
+- [ ] all packages shall use the same kind of recipe mechanism

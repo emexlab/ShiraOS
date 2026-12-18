@@ -48,3 +48,5 @@ mandoc
 linux-libc-dev
 xxd
 libplist
+gawk
+awk

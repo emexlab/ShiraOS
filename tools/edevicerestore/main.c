@@ -518,6 +518,10 @@ list:
         {
             goto fail_close_device;
         }
+        if(err == 2)
+        {
+            goto fail;
+        }
         edr_log(EDR_LOG_SUCCESS, "Found device in Recovery mode");
     }
 

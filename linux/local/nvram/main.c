@@ -66,7 +66,7 @@ static _Noreturn void nvusage(const char *reason,
 
     nvprintf(
         "(usage: %s)\n"
-        "nvram name[=value] ...\n"
+        "nvram [-p] [-d name] [-c] name[=value] ...\n"
         "\t-p         print all firmware variables\n"
         "\t-d         delete the named variable(does not return error code)\n"
         "\t-r         delete the named variable(returns error code if any)\n"

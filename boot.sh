@@ -28,7 +28,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 source "$HERE/linux/VERSIONS"
 
 VM="$HERE/EmexToolchain/build/bin/emex64vm"
-BOOTROM="$HERE/eBoot/Build/img4/securerom.img"
+BOOTROM="$HERE/eBoot/Build/bin/securerom.bin"
 IMG4="$HERE/eBoot/Build/tools/img4"
 KEYS="${IMG4_KEYS:-$HOME/.emexlabs/img4}"
 
